@@ -9,6 +9,7 @@ import kotlin.math.roundToLong
 
 object OsrsMath {
     const val BOND_ITEM_ID = 13190
+    const val COINS_ITEM_ID = 995
     const val BOND_DURATION_DAYS = 14
     const val FOUR_HOURS_MS = 4L * 3600L * 1000L
     const val GE_TAX_RATE = 0.02
@@ -24,7 +25,7 @@ object OsrsMath {
      */
     fun geTaxPerUnit(sellPrice: Long, itemId: Int = -1, taxExempt: Boolean = false): Long {
         if (taxExempt || sellPrice < GE_TAX_MIN_PRICE) return 0L
-        if (itemId == BOND_ITEM_ID || itemId in BondCatalog.TAX_EXEMPT_IDS) return 0L
+        if (itemId == COINS_ITEM_ID || itemId == BOND_ITEM_ID || itemId in BondCatalog.TAX_EXEMPT_IDS) return 0L
         val raw = floor(sellPrice * GE_TAX_RATE).toLong()
         return raw.coerceIn(0L, GE_TAX_CAP)
     }
@@ -50,23 +51,27 @@ object OsrsMath {
         return s
     }
 
-    fun resolveBuyPrice(quote: ItemQuote?, mode: PriceMode, fallback: Long): Long {
+    fun resolveBuyPrice(quote: ItemQuote?, mode: PriceMode, fallback: Long, itemId: Int = -1): Long {
+        if (itemId == COINS_ITEM_ID) return 1L
+        if (itemId <= 0 && itemId != -1) return fallback.coerceAtLeast(0L)
         if (quote == null) return fallback.coerceAtLeast(0L)
         val raw = when (mode) {
             PriceMode.INSTANT -> firstPositive(quote.high, quote.avg1hHigh, quote.avg24hHigh, quote.low, fallback)
             PriceMode.MID -> firstPositive(quote.mid, quote.avg1hHigh, quote.avg24hHigh, fallback)
-            PriceMode.AVG_1H -> firstPositive(quote.avg1hHigh, quote.avg1hLow, quote.high, quote.avg24hHigh, fallback)
+            PriceMode.AVG_1H -> firstPositive(quote.avg1hHigh, quote.high, quote.avg1hLow, quote.avg24hHigh, fallback)
             PriceMode.OPTIMISTIC -> firstPositive(quote.low, quote.avg1hLow, quote.avg24hLow, quote.high, fallback)
         }
         return raw.coerceAtLeast(0L)
     }
 
-    fun resolveSellPrice(quote: ItemQuote?, mode: PriceMode, fallback: Long): Long {
+    fun resolveSellPrice(quote: ItemQuote?, mode: PriceMode, fallback: Long, itemId: Int = -1): Long {
+        if (itemId == COINS_ITEM_ID) return 1L
+        if (itemId <= 0 && itemId != -1) return fallback.coerceAtLeast(0L)
         if (quote == null) return fallback.coerceAtLeast(0L)
         val raw = when (mode) {
             PriceMode.INSTANT -> firstPositive(quote.low, quote.avg1hLow, quote.avg24hLow, quote.high, fallback)
             PriceMode.MID -> firstPositive(quote.mid, quote.avg1hLow, quote.avg24hLow, fallback)
-            PriceMode.AVG_1H -> firstPositive(quote.avg1hLow, quote.avg1hHigh, quote.low, quote.avg24hLow, fallback)
+            PriceMode.AVG_1H -> firstPositive(quote.avg1hLow, quote.low, quote.avg1hHigh, quote.avg24hLow, fallback)
             PriceMode.OPTIMISTIC -> firstPositive(quote.high, quote.avg1hHigh, quote.avg24hHigh, quote.low, fallback)
         }
         return raw.coerceAtLeast(0L)

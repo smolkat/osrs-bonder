@@ -36,28 +36,68 @@ object BondPlanner {
 
         val patchMult = if (def.scalesWithHerbPatches) profile.herbPatches.coerceIn(4, 10).toDouble() else 1.0
         val diaryMult = if (def.scalesWithVarrockDiary) profile.varrockDiary.battlestaves.coerceAtLeast(15).toDouble() else 1.0
-        val totalScale = patchMult * diaryMult * rateMult * sessionScale
+        val baseRate = if (def.baseRate > 0.0) def.baseRate else 1.0
+        val isHourlyMethod = def.kind == RoutineKind.HOURLY_MMG
+        val hasFlows = def.inputs.isNotEmpty() || def.outputs.isNotEmpty()
 
-        var inputCost = 0.0
-        for (inp in def.inputs) {
-            val unit = OsrsMath.resolveBuyPrice(quotes[inp.itemId], profile.priceMode, inp.fallbackPrice)
-            inputCost += unit.toDouble() * inp.qty * totalScale
+        // Accurate per-flow scaling matching OSRS Wiki & osrs-moneymaker-android:
+        // - For HOURLY_MMG guides, raw flows are stored per hour (or per bar/kill if perKill=true).
+        //   Variable flows (ores, bars, loot) scale with baseRate * rateMult * (effectiveMinutes / 60).
+        //   Fixed hourly overhead (e.g. Blast Furnace 72k coffer fee, stamina pots) scales ONLY by (effectiveMinutes / 60).
+        // - For recurring/daily/F2P starter routines, flows are per-run/per-15m and scale with patchMult * diaryMult * rateMult.
+        fun flowQty(flow: RoutineItemFlow): Double {
+            return if (isHourlyMethod) {
+                val hours = effectiveMinutes / 60.0
+                if (flow.perKill) {
+                    flow.qty * baseRate * rateMult * hours
+                } else {
+                    flow.qty * hours
+                }
+            } else {
+                flow.qty * patchMult * diaryMult * rateMult * sessionScale
+            }
         }
 
-        var grossOut = 0.0
-        var totalTax = 0.0
-        for (out in def.outputs) {
-            val unit = OsrsMath.resolveSellPrice(quotes[out.itemId], profile.priceMode, out.fallbackPrice)
-            val tax = OsrsMath.geTaxPerUnit(unit, out.itemId, out.taxExempt)
-            val qty = out.qty * totalScale
-            grossOut += unit.toDouble() * qty
-            totalTax += tax.toDouble() * qty
+        val grossGp: Long
+        val inputGp: Long
+        val taxGp: Long
+        val netGp: Long
+        val usesWikiFallback: Boolean
+
+        if (hasFlows) {
+            var inputCost = 0.0
+            for (inp in def.inputs) {
+                val unit = OsrsMath.resolveBuyPrice(quotes[inp.itemId], profile.priceMode, inp.fallbackPrice, inp.itemId)
+                inputCost += unit.toDouble() * flowQty(inp)
+            }
+
+            var grossOut = 0.0
+            var totalTax = 0.0
+            for (out in def.outputs) {
+                val unit = OsrsMath.resolveSellPrice(quotes[out.itemId], profile.priceMode, out.fallbackPrice, out.itemId)
+                val tax = OsrsMath.geTaxPerUnit(unit, out.itemId, out.taxExempt)
+                val qty = flowQty(out)
+                grossOut += unit.toDouble() * qty
+                totalTax += tax.toDouble() * qty
+            }
+
+            grossGp = grossOut.roundToLong()
+            inputGp = inputCost.roundToLong()
+            taxGp = totalTax.roundToLong()
+            netGp = grossGp - inputGp - taxGp
+            usesWikiFallback = false
+        } else {
+            // Zero-flow Wiki methods (e.g. unf potions, bow stringing, crushing nests):
+            // scale baseline Wiki GP/hr by user rateMult and session duration!
+            val hours = if (isHourlyMethod) effectiveMinutes / 60.0 else sessionScale
+            val est = (def.wikiProfitPerHr.toDouble() * rateMult * hours).roundToLong()
+            grossGp = est.coerceAtLeast(0L)
+            inputGp = 0L
+            taxGp = 0L
+            netGp = est
+            usesWikiFallback = true
         }
 
-        val grossGp = grossOut.roundToLong()
-        val inputGp = inputCost.roundToLong()
-        val taxGp = totalTax.roundToLong()
-        val netGp = grossGp - inputGp - taxGp
         val gpPerMin = if (effectiveMinutes > 0.0) (netGp / effectiveMinutes).roundToLong() else netGp
         val gpPerHr = gpPerMin * 60L
 
@@ -82,7 +122,6 @@ object BondPlanner {
         val remaining = (cooldownEnd - nowMs).coerceAtLeast(0L)
         val unlocked = missingParts.isEmpty()
         val hasCustomRate = abs(rateMult - 1.0) > 0.005 || (customDur != null && abs(customDur - def.activeMinutes) > 0.05)
-        val baseRate = if (def.baseRate > 0.0) def.baseRate else 1.0
 
         return RoutineEval(
             def = if (overrideId != null || overrideTitle != null) {
@@ -105,7 +144,8 @@ object BondPlanner {
             rateMultiplier = rateMult,
             effectiveActiveMinutes = effectiveMinutes,
             effectiveRate = baseRate * rateMult,
-            hasCustomRate = hasCustomRate
+            hasCustomRate = hasCustomRate,
+            usesWikiFallback = usesWikiFallback
         )
     }
 

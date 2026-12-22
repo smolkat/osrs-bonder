@@ -176,8 +176,8 @@ class OsrsBonderCoreTest {
             membersOnly = true,
             category = "Blast Furnace",
             reqSkills = mapOf(Skill.SMITHING to 70),
-            inputs = listOf(RoutineItemFlow(449, "Adamantite ore", 675.0, 900)),
-            outputs = listOf(RoutineItemFlow(2361, "Adamantite bar", 675.0, 1900)),
+            inputs = listOf(RoutineItemFlow(449, "Adamantite ore", 1.0, 900, perKill = true)),
+            outputs = listOf(RoutineItemFlow(2361, "Adamantite bar", 1.0, 1900, perKill = true)),
             effort = EffortLevel.HIGH,
             baseRate = 2700.0,
             rateUnit = "bars/hr"
@@ -224,8 +224,8 @@ class OsrsBonderCoreTest {
             membersOnly = true,
             category = "Blast Furnace",
             reqSkills = mapOf(Skill.SMITHING to 50),
-            inputs = listOf(RoutineItemFlow(447, "Mithril ore", 900.0, 200)),
-            outputs = listOf(RoutineItemFlow(2359, "Mithril bar", 900.0, 650)),
+            inputs = listOf(RoutineItemFlow(447, "Mithril ore", 1.0, 200, perKill = true)),
+            outputs = listOf(RoutineItemFlow(2359, "Mithril bar", 1.0, 650, perKill = true)),
             effort = EffortLevel.HIGH,
             baseRate = 3600.0,
             rateUnit = "bars/hr"
@@ -257,5 +257,102 @@ class OsrsBonderCoreTest {
         assertTrue(OsrsMath.isMinuteQuiet(14 * 60, custom))
         assertFalse(OsrsMath.isMinuteQuiet(20 * 60, custom))
         assertTrue(OsrsMath.isMinuteQuiet(23 * 60 + 50, custom))
+    }
+
+    @Test
+    fun blastFurnacePerKill_keepsCofferFeeFixedAndScalesOres() {
+        val bfAddy = RoutineDef(
+            id = "mmg_smelting_adamantite_bars_at_blast_furnace",
+            title = "Smelting adamantite bars at Blast Furnace",
+            shortTitle = "BF Adamantite",
+            kind = RoutineKind.HOURLY_MMG,
+            activeMinutes = 60.0,
+            cooldownHours = 0.0,
+            membersOnly = true,
+            category = "Blast Furnace",
+            reqSkills = mapOf(Skill.SMITHING to 70),
+            inputs = listOf(
+                RoutineItemFlow(449, "Adamantite ore", 1.0, 550, perKill = true),
+                RoutineItemFlow(453, "Coal", 3.0, 143, perKill = true),
+                RoutineItemFlow(995, "Coins", 72_000.0, 1, taxExempt = true, perKill = false),
+                RoutineItemFlow(12625, "Stamina potion(4)", 9.0, 2883, perKill = false)
+            ),
+            outputs = listOf(
+                RoutineItemFlow(2361, "Adamantite bar", 1.0, 1735, perKill = true)
+            ),
+            effort = EffortLevel.HIGH,
+            baseRate = 2700.0,
+            rateUnit = "bars/hr"
+        )
+        val profile = BondProfile(skillLevels = BondProfile.presetLevels("late"))
+        val full = BondPlanner.evaluateRoutine(bfAddy, emptyMap(), profile, 0L)
+        // Gross = 2700 * 1735 = 4,684,500; tax = 2700 * 34 = 91,800
+        // In = 2700 * (550 + 429) + 72,000 + 25,947 = 2,741,247
+        // Net = 4,684,500 - 91,800 - 2,741,247 = 1,851,453
+        assertEquals(1_851_453L, full.netProfitGp)
+        assertTrue(full.netProfitGp > 1_800_000L)
+
+        // At 0.5x bars/hr (1350 bars/hr), ore & bar halve, while coffer (72k) + stamina (25,947) STAY FIXED!
+        val half = BondPlanner.evaluateRoutine(
+            bfAddy,
+            emptyMap(),
+            profile.copy(methodRateMultipliers = mapOf(bfAddy.id to 0.5)),
+            0L
+        )
+        val expectedHalfIn = (1350L * (550L + 429L)) + 72_000L + (9L * 2883L)
+        assertEquals(expectedHalfIn, half.inputCostGp)
+    }
+
+    @Test
+    fun zeroFlowMethod_usesWikiFallbackScaledByRateAndDuration() {
+        val unfDef = RoutineDef(
+            id = "mmg_making_kwuarm_potions",
+            title = "Making kwuarm potions",
+            shortTitle = "Kwuarm unf",
+            kind = RoutineKind.HOURLY_MMG,
+            activeMinutes = 15.0,
+            cooldownHours = 0.0,
+            membersOnly = true,
+            category = "Processing",
+            wikiProfitPerHr = 1_200_000L,
+            baseRate = 1.0
+        )
+        val base = BondPlanner.evaluateRoutine(unfDef, emptyMap(), BondProfile(), 0L)
+        assertTrue(base.usesWikiFallback)
+        assertEquals(300_000L, base.netProfitGp) // 1.2M * 15/60
+
+        val scaled = BondPlanner.evaluateRoutine(
+            unfDef,
+            emptyMap(),
+            BondProfile(
+                methodRateMultipliers = mapOf(unfDef.id to 1.25),
+                methodDurationOverrides = mapOf(unfDef.id to 30.0)
+            ),
+            0L
+        )
+        assertEquals(750_000L, scaled.netProfitGp) // 1.2M * 1.25 * 30/60
+    }
+
+    @Test
+    fun coinsAndUntradeables_resolveAccurately() {
+        val quotes = mapOf(995 to ItemQuote(high = 999L, low = 500L), 0 to ItemQuote(high = 999L, low = 500L))
+        assertEquals(1L, OsrsMath.resolveBuyPrice(quotes[995], PriceMode.INSTANT, 1L, itemId = 995))
+        assertEquals(1L, OsrsMath.resolveSellPrice(quotes[995], PriceMode.INSTANT, 1L, itemId = 995))
+        assertEquals(5384L, OsrsMath.resolveSellPrice(quotes[0], PriceMode.INSTANT, 5384L, itemId = 0))
+    }
+
+    @Test
+    fun f2pHighAlch_usesExactRunePlatebodyValue() {
+        val ha = BondCatalog.STANDALONE_ROUTINES.first { it.id == "f2p_high_alch" }
+        val ev = BondPlanner.evaluateRoutine(ha, emptyMap(), BondProfile(), 0L)
+        // Exact 38,400 HA value -> 250 * (38,400 - 38,400 - 136) = -34,000 (no fake +150k profit!)
+        assertEquals(-34_000L, ev.netProfitGp)
+    }
+
+    @Test
+    fun birdhouseRun_usesMixedNestProportions() {
+        val bh = BondCatalog.BIRDHOUSE_RUNS.first { it.id == "bh_redwood" }
+        val ev = BondPlanner.evaluateRoutine(bh, emptyMap(), BondProfile(skillLevels = BondProfile.presetLevels("max")), 0L)
+        assertTrue(ev.netProfitGp in 45_000L..60_000L)
     }
 }

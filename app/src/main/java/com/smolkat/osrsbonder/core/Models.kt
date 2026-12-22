@@ -172,7 +172,8 @@ data class RoutineItemFlow(
     val name: String,
     val qty: Double,
     val fallbackPrice: Long,
-    val taxExempt: Boolean = false
+    val taxExempt: Boolean = false,
+    val perKill: Boolean = false
 )
 
 data class RoutineDef(
@@ -193,6 +194,7 @@ data class RoutineDef(
     val effort: EffortLevel = EffortLevel.LOW,
     val baseRate: Double = 0.0,
     val rateUnit: String = "",
+    val wikiProfitPerHr: Long = 0L,
     val risky: Boolean = false,
     val herbTier: Boolean = false,
     val birdHouseTier: Boolean = false,
@@ -218,7 +220,8 @@ data class RoutineEval(
     val rateMultiplier: Double = 1.0,
     val effectiveActiveMinutes: Double = def.activeMinutes,
     val effectiveRate: Double = def.baseRate,
-    val hasCustomRate: Boolean = false
+    val hasCustomRate: Boolean = false,
+    val usesWikiFallback: Boolean = false
 )
 
 data class HerbRankEntry(

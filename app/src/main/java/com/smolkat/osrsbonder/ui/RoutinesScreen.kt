@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.smolkat.osrsbonder.core.EffortLevel
 import com.smolkat.osrsbonder.core.OsrsMath
+import com.smolkat.osrsbonder.core.PriceMode
 import com.smolkat.osrsbonder.core.RoutineEval
 import com.smolkat.osrsbonder.core.RoutineFilter
 import com.smolkat.osrsbonder.core.RoutineKind
@@ -138,6 +139,23 @@ class RoutinesScreen(
             )
         }
         root.addView(effRow)
+        root.addView(UiTheme.vSpace(context, 6f))
+
+        // Quick GE Price Mode switcher (Inst / Mid / 1h / Opt) to inspect spread sensitivity
+        val pmRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        pmRow.addView(UiTheme.label(context, "Prices:", 11f, p.textMuted, bold = true))
+        PriceMode.entries.forEach { pm ->
+            pmRow.addView(UiTheme.hSpace(context, 5f))
+            pmRow.addView(
+                UiTheme.chip(context, pm.shortLabel, controller.profile.priceMode == pm, p, sizeSp = 11f) {
+                    controller.updateProfile { it.copy(priceMode = pm) }
+                }.apply { layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
+            )
+        }
+        root.addView(pmRow)
         root.addView(UiTheme.vSpace(context, 10f))
 
         // Live Best Herb Ranking expandable card (only when not searching)
@@ -400,6 +418,10 @@ class RoutinesScreen(
             statusRow.addView(cdView)
             statusRow.addView(UiTheme.hSpace(context, 6f))
         }
+        if (ev.usesWikiFallback) {
+            statusRow.addView(UiTheme.badge(context, "Wiki Est.", p.info, p.infoSoft))
+            statusRow.addView(UiTheme.hSpace(context, 6f))
+        }
         if (ev.hasCustomRate) {
             val multTxt = String.format(Locale.US, "Custom %.2f× · %s", ev.rateMultiplier, OsrsMath.formatMinutes(ev.effectiveActiveMinutes))
             statusRow.addView(UiTheme.badge(context, multTxt, p.accent, p.accentSoft))
@@ -410,10 +432,15 @@ class RoutinesScreen(
         if (statusRow.childCount > 0) card.addView(statusRow)
 
         card.addView(UiTheme.vSpace(context, 5f))
+        val breakdownLine = if (ev.usesWikiFallback) {
+            "No structured GE flows · Wiki baseline scaled by your rate & duration"
+        } else {
+            "Tax: -${OsrsMath.formatGp(ev.geTaxGp)} · In: ${OsrsMath.formatGp(ev.inputCostGp)} · Out: ${OsrsMath.formatGp(ev.grossOutGp)}"
+        }
         card.addView(
             UiTheme.label(
                 context,
-                "Tax: -${OsrsMath.formatGp(ev.geTaxGp)} · In: ${OsrsMath.formatGp(ev.inputCostGp)} · Out: ${OsrsMath.formatGp(ev.grossOutGp)}",
+                breakdownLine,
                 11f,
                 p.textMuted,
                 tabular = true

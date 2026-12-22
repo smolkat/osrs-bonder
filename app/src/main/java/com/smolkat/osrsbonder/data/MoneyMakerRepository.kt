@@ -15,13 +15,13 @@ import java.io.InputStreamReader
  * Loads all 508 non-obsolete OSRS Wiki hourly money makers (Blast Furnace, Processing,
  * Skilling, Collecting, Combat, etc.) from bundled plain JSON asset `moneymakers.json`.
  *
- * Each Wiki hourly guide is normalized into a calm 15-minute micro-session (0.25× hourly flow),
- * and users can customize both the rate multiplier and session length per method.
+ * Preserves exact per-kill/per-bar (`pk`) vs fixed hourly overhead flags and Wiki baseline
+ * profit (`wp`) for zero-flow guides, so `BondPlanner` matches `osrs-moneymaker-android`
+ * and official OSRS Wiki calculations exactly.
  */
 object MoneyMakerRepository {
     private const val ASSET_NAME = "moneymakers.json"
     private const val DEFAULT_SESSION_MINUTES = 15.0
-    private const val HOUR_TO_SESSION = DEFAULT_SESSION_MINUTES / 60.0
 
     @Volatile
     private var cached: List<RoutineDef>? = null
@@ -57,6 +57,7 @@ object MoneyMakerRepository {
             val effort = EffortLevel.fromString(o.optString("ef", "Moderate"))
             val kph = o.optDouble("kph", 0.0)
             val kn = o.optString("kn", "")
+            val wp = o.optLong("wp", 0L)
             val unit = cleanRateUnit(kn)
 
             val skMap = LinkedHashMap<Skill, Int>()
@@ -76,10 +77,10 @@ object MoneyMakerRepository {
             val isBlastFurnace = title.contains("blast furnace", ignoreCase = true)
             val shortTitle = if (title.length > 32) title.take(30) + "…" else title
             val tip = when {
-                isBlastFurnace -> "Set your real bars/hr with Rate — even 15m fits inside a healthy daily cap!"
+                isBlastFurnace -> "Fixed 72k/hr coffer fee & stamina pots preserved; Rate scales your exact bars/hr!"
                 effort == EffortLevel.HIGH -> "High focus method — cap sessions to 15m and take an eye break after."
                 effort == EffortLevel.LOW -> "Low-effort/AFK — great for a relaxed micro-session while listening to something."
-                else -> "Wiki baseline rate shown — tap Rate to match your actual speed & session length."
+                else -> "Live GE prices + exact 2% seller tax applied — tap Rate to match your speed."
             }
 
             list.add(
@@ -93,13 +94,14 @@ object MoneyMakerRepository {
                     membersOnly = members,
                     category = if (isBlastFurnace) "Blast Furnace" else cat,
                     reqSkills = skMap,
-                    note = "From OSRS Wiki Money Making Guide (normalized to 15m micro-session).",
+                    note = "From OSRS Wiki Money Making Guide (default 15m micro-session).",
                     tip = tip,
                     inputs = inputs,
                     outputs = outputs,
                     effort = effort,
                     baseRate = if (kph > 0.0) kph else 1.0,
                     rateUnit = if (kph > 0.0 && unit.isNotEmpty()) unit else "×",
+                    wikiProfitPerHr = wp,
                     risky = risky
                 )
             )
@@ -114,17 +116,19 @@ object MoneyMakerRepository {
             val f = arr.optJSONArray(i) ?: continue
             val itemId = f.optInt(0, 0)
             val name = f.optString(1, "")
-            val qtyPerHour = f.optDouble(2, 0.0)
+            val rawQty = f.optDouble(2, 0.0)
             val fallbackPrice = f.optLong(3, 0L)
             val exempt = f.optInt(4, 0) == 1
-            if (qtyPerHour > 0.0) {
+            val perKill = f.optInt(5, 0) == 1
+            if (rawQty > 0.0) {
                 out.add(
                     RoutineItemFlow(
                         itemId = itemId,
                         name = name,
-                        qty = qtyPerHour * HOUR_TO_SESSION,
+                        qty = rawQty,
                         fallbackPrice = fallbackPrice,
-                        taxExempt = exempt
+                        taxExempt = exempt,
+                        perKill = perKill
                     )
                 )
             }

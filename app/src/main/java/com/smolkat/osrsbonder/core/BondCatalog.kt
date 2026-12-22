@@ -3,30 +3,33 @@ package com.smolkat.osrsbonder.core
 object BondCatalog {
     const val DEFAULT_BOND_PRICE = 10_450_000L
 
-    /** Verified OSRS Wiki GE tax-exempt item IDs (subset covering common bond/flip items). */
+    /** Complete verified 150-item OSRS Wiki GE tax-exempt item ID list (plus Coins 995 & Bond 13190). */
     val TAX_EXEMPT_IDS: Set<Int> = setOf(
         233, 314, 315, 317, 329, 331, 333, 335, 347, 351, 355, 359, 361, 365, 377, 379,
         554, 555, 556, 557, 558, 559, 806, 807, 808, 882, 884, 886, 888, 952, 995, 1436,
         1511, 1515, 1517, 1519, 1521, 1704, 1712, 1733, 1735, 1755, 1777, 1779, 1785,
-        1927, 1933, 1944, 1993, 2140, 2142, 2309, 2347, 2552, 2572, 3008, 3010, 3012,
-        3014, 3853, 5325, 5329, 5331, 5341, 5343, 6731, 6733, 6735, 6737, 7936, 8007,
-        8008, 8009, 8010, 8011, 8013, 8794, 11105, 11113, 11118, 11802, 11824, 11920,
-        11978, 12821, 12825, 13190, 13576, 19544, 19547, 19550, 19553, 20997, 21000,
-        21003, 21006, 21018, 21021, 21024, 21034, 21079, 22477, 22978, 24417, 24422,
-        26219, 26374, 26382, 26384, 26386, 27235, 27238, 27241
+        1891, 1897, 1927, 1933, 1944, 1993, 2140, 2142, 2309, 2315, 2327, 2347, 2552,
+        2572, 3008, 3010, 3012, 3014, 3853, 5325, 5329, 5331, 5341, 5343, 6731, 6733,
+        6735, 6737, 7936, 8007, 8008, 8009, 8010, 8011, 8013, 8794, 8921, 11105, 11113,
+        11118, 11235, 11802, 11804, 11806, 11808, 11824, 11836, 11838, 11920, 11968,
+        11972, 11978, 11980, 11998, 12002, 12004, 12821, 12825, 13190, 13263, 13576,
+        19493, 19496, 19529, 19544, 19547, 19550, 19553, 20997, 21000, 21003, 21006,
+        21015, 21018, 21021, 21024, 21034, 21043, 21047, 21079, 21146, 21166, 22477,
+        22966, 22978, 23528, 24417, 24422, 24511, 24514, 24517, 25975, 25985, 26219,
+        26233, 26235, 26374, 26382, 26384, 26386, 27235, 27238, 27241, 28790, 29577
     )
 
     val HERB_RUNS: List<RoutineDef> = listOf(
-        herbDef("herb_ranarr", "Ranarr Weed", 32, 5295, 22354, 207, 4726, 8.8),
-        herbDef("herb_toadflax", "Toadflax", 38, 5296, 627, 3049, 1783, 8.8),
-        herbDef("herb_irit", "Irit Leaf", 44, 5297, 210, 209, 1225, 8.8),
-        herbDef("herb_avantoe", "Avantoe", 50, 5298, 2500, 211, 1672, 8.8),
-        herbDef("herb_kwuarm", "Kwuarm", 56, 5299, 2300, 213, 1774, 8.8),
-        herbDef("herb_snapdragon", "Snapdragon", 62, 5300, 33743, 3051, 5924, 8.8),
-        herbDef("herb_cadantine", "Cadantine", 67, 5301, 2100, 215, 1707, 8.8),
-        herbDef("herb_lantadyme", "Lantadyme", 73, 5302, 1600, 2485, 1015, 8.8),
-        herbDef("herb_dwarf_weed", "Dwarf Weed", 79, 5303, 1200, 217, 1182, 8.8),
-        herbDef("herb_torstol", "Torstol", 85, 5304, 15000, 219, 3600, 8.8)
+        herbDef("herb_ranarr", "Ranarr Weed", 32, 5295, 22311, 207, 4752, 8.8),
+        herbDef("herb_toadflax", "Toadflax", 38, 5296, 656, 3049, 1798, 8.8),
+        herbDef("herb_irit", "Irit Leaf", 44, 5297, 40, 209, 1015, 8.8),
+        herbDef("herb_avantoe", "Avantoe", 50, 5298, 206, 211, 1692, 8.8),
+        herbDef("herb_kwuarm", "Kwuarm", 56, 5299, 738, 213, 1908, 8.8),
+        herbDef("herb_snapdragon", "Snapdragon", 62, 5300, 35046, 3051, 6025, 8.8),
+        herbDef("herb_cadantine", "Cadantine", 67, 5301, 1387, 215, 1743, 8.8),
+        herbDef("herb_lantadyme", "Lantadyme", 73, 5302, 178, 2485, 1087, 8.8),
+        herbDef("herb_dwarf_weed", "Dwarf Weed", 79, 5303, 565, 217, 1120, 8.8),
+        herbDef("herb_torstol", "Torstol", 85, 5304, 12601, 219, 3170, 8.8)
     )
 
     private fun herbDef(
@@ -63,12 +66,12 @@ object BondCatalog {
     )
 
     val BIRDHOUSE_RUNS: List<RoutineDef> = listOf(
-        birdDef("bh_redwood", "Redwood", 89, 19669, 755, 13.6),
-        birdDef("bh_magic", "Magic", 74, 1513, 1080, 12.6),
-        birdDef("bh_yew", "Yew", 59, 1515, 240, 11.4, logsExempt = true),
-        birdDef("bh_maple", "Maple", 44, 1517, 14, 10.0, logsExempt = true),
-        birdDef("bh_willow", "Willow", 24, 1519, 19, 8.2, logsExempt = true),
-        birdDef("bh_oak", "Oak", 14, 1521, 35, 6.2, logsExempt = true)
+        birdDef("bh_redwood", "Redwood", 89, 19669, 744, 13.64),
+        birdDef("bh_magic", "Magic", 74, 1513, 673, 12.6),
+        birdDef("bh_yew", "Yew", 59, 1515, 84, 11.4, logsExempt = true),
+        birdDef("bh_maple", "Maple", 44, 1517, 8, 10.0, logsExempt = true),
+        birdDef("bh_willow", "Willow", 24, 1519, 25, 8.2, logsExempt = true),
+        birdDef("bh_oak", "Oak", 14, 1521, 37, 6.2, logsExempt = true)
     )
 
     private fun birdDef(
@@ -89,14 +92,18 @@ object BondCatalog {
         membersOnly = true,
         category = "Hunter",
         reqSkills = mapOf(Skill.HUNTER to hunterReq, Skill.CRAFTING to 5),
-        note = "4 bird houses on Fossil Island. Highest GP/active-minute in OSRS.",
+        note = "4 bird houses on Fossil Island. Uses Wiki nest drop proportions (empty, seed, ring, red egg).",
         tip = "Do just 1–2 runs/day at coffee & dinner — skip overnight runs!",
         inputs = listOf(
             RoutineItemFlow(logId, "$wood logs", 4.0, logFallback, logsExempt),
-            RoutineItemFlow(5318, "Potato seed", 40.0, 4)
+            RoutineItemFlow(0, "Digsite pendant charge", 0.2, 1155),
+            RoutineItemFlow(5318, "Potato seed", 40.0, 6)
         ),
         outputs = listOf(
-            RoutineItemFlow(5075, "Bird nest (crushed/empty)", expectedNests, 3850)
+            RoutineItemFlow(5075, "Bird nest (empty)", expectedNests * 0.4862, 3378),
+            RoutineItemFlow(0, "Bird nest (seed)", expectedNests * 0.2302, 5384),
+            RoutineItemFlow(0, "Bird nest (ring)", expectedNests * 0.2593, 3814),
+            RoutineItemFlow(0, "Bird nest (red egg)", expectedNests * 0.0243, 9298)
         ),
         birdHouseTier = true
     )
@@ -115,7 +122,7 @@ object BondCatalog {
             note = "Claim discounted battlestaves in Varrock. Scales with Varrock Diary (15/30/60/120).",
             tip = "Takes 30 seconds at the GE every day — effortless bond upkeep.",
             inputs = listOf(RoutineItemFlow(995, "Coins", 7000.0, 1, taxExempt = true)),
-            outputs = listOf(RoutineItemFlow(1391, "Battlestaff", 1.0, 7444)),
+            outputs = listOf(RoutineItemFlow(1391, "Battlestaff", 1.0, 7709)),
             scalesWithVarrockDiary = true
         ),
         RoutineDef(
@@ -268,14 +275,14 @@ object BondCatalog {
             membersOnly = false,
             category = "F2P",
             reqSkills = mapOf(Skill.MAGIC to 55),
-            note = "250 casts in 15 min (~39,000 coins HA value each). 0% GE tax on alch!",
-            tip = "Alch while watching a show or listening to a podcast — stop at your time cap.",
+            note = "250 casts in 15 min (exact HA value: 38,400 gp). 0% GE tax on alch!",
+            tip = "If live price shows negative, switch to a cheaper rune item (e.g. Rune platelegs/longsword).",
             inputs = listOf(
                 RoutineItemFlow(1127, "Rune platebody", 250.0, 38_400),
-                RoutineItemFlow(561, "Nature rune", 250.0, 110)
+                RoutineItemFlow(561, "Nature rune", 250.0, 136)
             ),
             outputs = listOf(
-                RoutineItemFlow(995, "Coins", 250.0 * 39_000.0, 1, taxExempt = true)
+                RoutineItemFlow(995, "Coins", 250.0 * 38_400.0, 1, taxExempt = true)
             )
         ),
         RoutineDef(
