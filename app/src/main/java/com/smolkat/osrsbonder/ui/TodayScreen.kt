@@ -16,6 +16,7 @@ class TodayScreen(
     private val context: Context,
     private val controller: BonderController,
     private val onRequestGpDialog: (title: String, hint: String, initial: String, onSave: (Long) -> Unit) -> Unit,
+    private val onEditRate: (RoutineEval) -> Unit,
     private val onSwitchTab: (Int) -> Unit
 ) {
     private var timerTextView: TextView? = null
@@ -379,7 +380,7 @@ class TodayScreen(
         info.addView(
             UiTheme.label(
                 context,
-                "~${OsrsMath.formatMinutes(ev.def.activeMinutes)} · ${OsrsMath.formatGp(ev.gpPerActiveMin)}/min${if (ev.variantLabel.isNotEmpty()) " · ${ev.variantLabel}" else ""}",
+                "~${OsrsMath.formatMinutes(ev.effectiveActiveMinutes)} · ${OsrsMath.formatGp(ev.gpPerActiveMin)}/m${if (ev.hasCustomRate) " · ${String.format(Locale.US, "%.2f×", ev.rateMultiplier)}" else if (ev.variantLabel.isNotEmpty()) " · ${ev.variantLabel}" else ""}",
                 11.5f,
                 p.textMuted,
                 tabular = true
@@ -407,6 +408,20 @@ class TodayScreen(
         btns.addView(
             UiTheme.pillButton(context, "Log Done", p.textSecondary, p.surfaceAlt, p.ripple, p.border, sizeSp = 12f) {
                 controller.logRoutineNow(ev)
+            }
+        )
+        btns.addView(UiTheme.hSpace(context, 8f))
+        btns.addView(
+            UiTheme.pillButton(
+                context,
+                if (ev.hasCustomRate) "Rate *" else "Rate",
+                if (ev.hasCustomRate) p.accent else p.textSecondary,
+                if (ev.hasCustomRate) p.accentSoft else p.surfaceAlt,
+                p.ripple,
+                if (ev.hasCustomRate) p.accent else p.border,
+                sizeSp = 12f
+            ) {
+                onEditRate(ev)
             }
         )
         card.addView(btns)

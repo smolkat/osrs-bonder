@@ -63,6 +63,23 @@ enum class MembershipMode(val label: String, val shortLabel: String) {
     F2P_LAUNCH("F2P First Bond", "F2P")
 }
 
+enum class EffortLevel(val label: String, val shortLabel: String, val rank: Int) {
+    LOW("Low / AFK", "Low", 1),
+    MODERATE("Moderate", "Mod", 2),
+    HIGH("High / Active", "High", 3);
+
+    companion object {
+        fun fromString(raw: String): EffortLevel {
+            val s = raw.trim().lowercase()
+            return when {
+                s.contains("low") || s.contains("afk") || s.contains("none") -> LOW
+                s.contains("high") || s.contains("extreme") -> HIGH
+                else -> MODERATE
+            }
+        }
+    }
+}
+
 enum class PriceMode(val label: String, val shortLabel: String, val description: String) {
     INSTANT("Instant", "Inst", "Buy high, sell low (realistic right now)"),
     MID("Midpoint", "Mid", "Average of instant high & low"),
@@ -88,15 +105,19 @@ enum class RoutineKind(val label: String) {
     HOURLY("Recurring"),
     DAILY("Daily"),
     MULTI_DAY("48h"),
-    F2P_SESSION("F2P Low-Effort")
+    F2P_SESSION("F2P Low-Effort"),
+    HOURLY_MMG("Money Maker")
 }
 
 enum class RoutineFilter(val label: String) {
     ALL("All"),
     READY("Ready"),
-    DAILY("Daily"),
-    HOURLY("Recurring"),
+    RECURRING("Recurring"),
+    HOURLY("Hourly"),
+    BLAST_FURNACE("Blast Furn."),
     F2P("F2P"),
+    CUSTOM("Custom Rate"),
+    FAVORITES("Favs"),
     LOCKED("Locked")
 }
 
@@ -169,6 +190,10 @@ data class RoutineDef(
     val tip: String = "",
     val inputs: List<RoutineItemFlow> = emptyList(),
     val outputs: List<RoutineItemFlow> = emptyList(),
+    val effort: EffortLevel = EffortLevel.LOW,
+    val baseRate: Double = 0.0,
+    val rateUnit: String = "",
+    val risky: Boolean = false,
     val herbTier: Boolean = false,
     val birdHouseTier: Boolean = false,
     val scalesWithHerbPatches: Boolean = false,
@@ -183,12 +208,17 @@ data class RoutineEval(
     val geTaxGp: Long,
     val netProfitGp: Long,
     val gpPerActiveMin: Long,
+    val gpPerHour: Long,
     val unlocked: Boolean,
     val missingReqs: String,
     val cooldownEndMs: Long,
     val cooldownRemainingMs: Long,
     val isReady: Boolean,
-    val variantLabel: String = ""
+    val variantLabel: String = "",
+    val rateMultiplier: Double = 1.0,
+    val effectiveActiveMinutes: Double = def.activeMinutes,
+    val effectiveRate: Double = def.baseRate,
+    val hasCustomRate: Boolean = false
 )
 
 data class HerbRankEntry(
@@ -197,7 +227,8 @@ data class HerbRankEntry(
     val farmingReq: Int,
     val netProfitGp: Long,
     val gpPerMin: Long,
-    val unlocked: Boolean
+    val unlocked: Boolean,
+    val rateMultiplier: Double = 1.0
 )
 
 data class FlipCandidateDef(
@@ -245,7 +276,7 @@ data class BondTimingAnalysis(
     val isAnomaly: Boolean,
     val verdict: String,
     val advice: String,
-    val scoreTone: Int, // 1=buy/good, 0=fair, -1=wait/expensive
+    val scoreTone: Int,
     val points: List<Double>,
     val anomalyIndices: Set<Int>
 )
@@ -315,10 +346,14 @@ data class BondProfile(
     val syncIntervalMinutes: Int = 5,
     val balancedStreakDays: Int = 0,
     val lastBalancedDateKey: String = "",
+    val includeHourlyInPlan: Boolean = true,
+    val maxAutoPlanEffort: EffortLevel = EffortLevel.MODERATE,
     val wellness: WellnessSettings = WellnessSettings(),
     val routineCooldownEndsMs: Map<String, Long> = emptyMap(),
     val limitResetsMs: Map<Int, Long> = emptyMap(),
-    val favoriteRoutineIds: Set<String> = setOf("best_herb_run", "best_birdhouse", "zaff_battlestaves")
+    val favoriteRoutineIds: Set<String> = setOf("best_herb_run", "best_birdhouse", "zaff_battlestaves"),
+    val methodRateMultipliers: Map<String, Double> = emptyMap(),
+    val methodDurationOverrides: Map<String, Double> = emptyMap()
 ) {
     fun levelOf(skill: Skill): Int = (skillLevels[skill] ?: 1).coerceIn(1, 99)
 
@@ -333,7 +368,7 @@ data class BondProfile(
                 Skill.COOKING -> 54
                 Skill.WOODCUTTING -> 45
                 Skill.HERBLORE -> 35
-                Skill.SMITHING -> 40
+                Skill.SMITHING -> 50
                 Skill.MINING -> 40
                 else -> 30
             }

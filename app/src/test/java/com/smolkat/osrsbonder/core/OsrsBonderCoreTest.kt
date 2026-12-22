@@ -163,4 +163,99 @@ class OsrsBonderCoreTest {
         val rHigh = BondPlanner.evaluateRoutine(ranarrDef, emptyMap(), high, 0L)
         assertTrue(rHigh.netProfitGp > rLow.netProfitGp)
     }
+
+    @Test
+    fun customRatesAndSessionDuration_scaleAccurately() {
+        val bfDef = RoutineDef(
+            id = "mmg_blast_furnace_addy",
+            title = "Smelting adamantite bars at Blast Furnace",
+            shortTitle = "BF Adamantite",
+            kind = RoutineKind.HOURLY_MMG,
+            activeMinutes = 15.0,
+            cooldownHours = 0.0,
+            membersOnly = true,
+            category = "Blast Furnace",
+            reqSkills = mapOf(Skill.SMITHING to 70),
+            inputs = listOf(RoutineItemFlow(449, "Adamantite ore", 675.0, 900)),
+            outputs = listOf(RoutineItemFlow(2361, "Adamantite bar", 675.0, 1900)),
+            effort = EffortLevel.HIGH,
+            baseRate = 2700.0,
+            rateUnit = "bars/hr"
+        )
+        val baseProfile = BondProfile(skillLevels = BondProfile.presetLevels("late"))
+        val baseEval = BondPlanner.evaluateRoutine(bfDef, emptyMap(), baseProfile, 0L)
+
+        // 0.8x user speed (2160 bars/hr instead of 2700)
+        val slowerProfile = baseProfile.copy(methodRateMultipliers = mapOf(bfDef.id to 0.8))
+        val slowerEval = BondPlanner.evaluateRoutine(bfDef, emptyMap(), slowerProfile, 0L)
+        assertTrue(slowerEval.hasCustomRate)
+        assertEquals(2160.0, slowerEval.effectiveRate, 1.0)
+        assertEquals(baseEval.netProfitGp * 0.8, slowerEval.netProfitGp.toDouble(), 20.0)
+
+        // Double session length (30m instead of 15m) doubles hourly money maker profit, same GP/hr
+        val longerProfile = baseProfile.copy(methodDurationOverrides = mapOf(bfDef.id to 30.0))
+        val longerEval = BondPlanner.evaluateRoutine(bfDef, emptyMap(), longerProfile, 0L)
+        assertEquals(30.0, longerEval.effectiveActiveMinutes, 0.01)
+        assertEquals((baseEval.netProfitGp * 2L).toDouble(), longerEval.netProfitGp.toDouble(), 20.0)
+        assertEquals(baseEval.gpPerHour.toDouble(), longerEval.gpPerHour.toDouble(), 120.0)
+
+        // Recurring run: changing duration updates GP/min without multiplying per-run yield
+        val ranarrDef = BondCatalog.HERB_RUNS.first { it.id == "herb_ranarr" }
+        val rBase = BondPlanner.evaluateRoutine(ranarrDef, emptyMap(), baseProfile, 0L)
+        val rSlowDur = BondPlanner.evaluateRoutine(
+            ranarrDef,
+            emptyMap(),
+            baseProfile.copy(methodDurationOverrides = mapOf(ranarrDef.id to 12.0)),
+            0L
+        )
+        assertEquals(rBase.netProfitGp, rSlowDur.netProfitGp)
+        assertTrue(rSlowDur.gpPerActiveMin < rBase.gpPerActiveMin)
+    }
+
+    @Test
+    fun dailyPlan_includesOptedInHourlyMicroSessionWithinCap() {
+        val bfDef = RoutineDef(
+            id = "mmg_bf_test",
+            title = "Smelting mithril bars at Blast Furnace",
+            shortTitle = "BF Mithril",
+            kind = RoutineKind.HOURLY_MMG,
+            activeMinutes = 15.0,
+            cooldownHours = 0.0,
+            membersOnly = true,
+            category = "Blast Furnace",
+            reqSkills = mapOf(Skill.SMITHING to 50),
+            inputs = listOf(RoutineItemFlow(447, "Mithril ore", 900.0, 200)),
+            outputs = listOf(RoutineItemFlow(2359, "Mithril bar", 900.0, 650)),
+            effort = EffortLevel.HIGH,
+            baseRate = 3600.0,
+            rateUnit = "bars/hr"
+        )
+        val profile = BondProfile(
+            skillLevels = BondProfile.presetLevels("mid"),
+            wellness = WellnessSettings(dailyCapMinutes = 25, restDaysPerWeek = 2),
+            includeHourlyInPlan = true,
+            maxAutoPlanEffort = EffortLevel.LOW,
+            favoriteRoutineIds = setOf(bfDef.id) // starred explicitly
+        )
+        val routines = BondPlanner.evaluateAllRoutines(emptyMap(), profile, 0L, listOf(bfDef))
+        val plan = BondPlanner.buildDailyPlan(14_000_000L, routines, profile, DailyStats("2026-12-23"))
+        assertTrue(plan.suggestedRuns.any { it.def.id == bfDef.id })
+    }
+
+    @Test
+    fun customQuietHours_handlesLateNightAndMorningWindows() {
+        val custom = WellnessSettings(
+            wakeStartMinutes = 10 * 60 + 15,
+            wakeEndMinutes = 23 * 60 + 45,
+            focusBlockEnabled = true,
+            focusStartMinutes = 13 * 60,
+            focusEndMinutes = 18 * 60,
+            quietNotifications = true
+        )
+        assertTrue(OsrsMath.isMinuteQuiet(9 * 60 + 30, custom))
+        assertFalse(OsrsMath.isMinuteQuiet(11 * 60, custom))
+        assertTrue(OsrsMath.isMinuteQuiet(14 * 60, custom))
+        assertFalse(OsrsMath.isMinuteQuiet(20 * 60, custom))
+        assertTrue(OsrsMath.isMinuteQuiet(23 * 60 + 50, custom))
+    }
 }

@@ -6,6 +6,7 @@ import com.smolkat.osrsbonder.core.ActiveTimerSession
 import com.smolkat.osrsbonder.core.BondProfile
 import com.smolkat.osrsbonder.core.DailyStats
 import com.smolkat.osrsbonder.core.DiaryTier
+import com.smolkat.osrsbonder.core.EffortLevel
 import com.smolkat.osrsbonder.core.ItemQuote
 import com.smolkat.osrsbonder.core.LedgerEntry
 import com.smolkat.osrsbonder.core.MembershipMode
@@ -61,6 +62,26 @@ class BonderStore(context: Context) {
             } else {
                 favs.addAll(BondProfile().favoriteRoutineIds)
             }
+            val rates = HashMap<String, Double>()
+            val rObj = o.optJSONObject("rates")
+            if (rObj != null) {
+                val keys = rObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = rObj.optDouble(k, 1.0)
+                    if (v.isFinite() && v in 0.1..5.0) rates[k] = v
+                }
+            }
+            val durations = HashMap<String, Double>()
+            val dObj = o.optJSONObject("durations")
+            if (dObj != null) {
+                val keys = dObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = dObj.optDouble(k, 0.0)
+                    if (v.isFinite() && v in 0.25..120.0) durations[k] = v
+                }
+            }
             val wObj = o.optJSONObject("wellness") ?: JSONObject()
             val wellness = WellnessSettings(
                 dailyCapMinutes = wObj.optInt("dailyCapMinutes", 20).coerceIn(5, 120),
@@ -93,10 +114,14 @@ class BonderStore(context: Context) {
                 syncIntervalMinutes = o.optInt("syncIntervalMinutes", 5),
                 balancedStreakDays = o.optInt("balancedStreakDays", 0).coerceAtLeast(0),
                 lastBalancedDateKey = o.optString("lastBalancedDateKey", ""),
+                includeHourlyInPlan = o.optBoolean("includeHourlyInPlan", true),
+                maxAutoPlanEffort = EffortLevel.entries.firstOrNull { it.name == o.optString("maxAutoPlanEffort") } ?: EffortLevel.MODERATE,
                 wellness = wellness,
                 routineCooldownEndsMs = cooldowns,
                 limitResetsMs = limits,
-                favoriteRoutineIds = favs
+                favoriteRoutineIds = favs,
+                methodRateMultipliers = rates,
+                methodDurationOverrides = durations
             )
         } catch (_: Exception) {
             BondProfile()
@@ -126,6 +151,8 @@ class BonderStore(context: Context) {
         o.put("syncIntervalMinutes", profile.syncIntervalMinutes)
         o.put("balancedStreakDays", profile.balancedStreakDays)
         o.put("lastBalancedDateKey", profile.lastBalancedDateKey)
+        o.put("includeHourlyInPlan", profile.includeHourlyInPlan)
+        o.put("maxAutoPlanEffort", profile.maxAutoPlanEffort.name)
         val wObj = JSONObject()
         wObj.put("dailyCapMinutes", profile.wellness.dailyCapMinutes)
         wObj.put("restDaysPerWeek", profile.wellness.restDaysPerWeek)
@@ -146,6 +173,12 @@ class BonderStore(context: Context) {
         val favArr = JSONArray()
         profile.favoriteRoutineIds.forEach { favArr.put(it) }
         o.put("favs", favArr)
+        val rObj = JSONObject()
+        profile.methodRateMultipliers.forEach { (k, v) -> rObj.put(k, v) }
+        o.put("rates", rObj)
+        val dObj = JSONObject()
+        profile.methodDurationOverrides.forEach { (k, v) -> dObj.put(k, v) }
+        o.put("durations", dObj)
         prefs.edit().putString(KEY_PROFILE, o.toString()).apply()
     }
 

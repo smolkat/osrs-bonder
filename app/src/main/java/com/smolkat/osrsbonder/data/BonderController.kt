@@ -22,6 +22,7 @@ import com.smolkat.osrsbonder.core.MarketAnalyzer
 import com.smolkat.osrsbonder.core.MembershipMode
 import com.smolkat.osrsbonder.core.OsrsMath
 import com.smolkat.osrsbonder.core.PricePoint
+import com.smolkat.osrsbonder.core.RoutineDef
 import com.smolkat.osrsbonder.core.RoutineEval
 import com.smolkat.osrsbonder.core.UnlockHint
 import com.smolkat.osrsbonder.receiver.RoutineReminderReceiver
@@ -57,6 +58,9 @@ class BonderController(private val appContext: Context) {
     var isHiscoresLoading: Boolean = false
         private set
 
+    val hourlyMethods: List<RoutineDef> = MoneyMakerRepository.load(appContext)
+    private val trackedIdsCache: Set<Int> by lazy { buildTrackedIds() }
+
     init {
         val cached = store.loadQuotes()
         quotes = cached.first
@@ -88,10 +92,12 @@ class BonderController(private val appContext: Context) {
         }
     }
 
-    fun trackedItemIds(): Set<Int> {
-        val ids = HashSet<Int>(128)
+    fun trackedItemIds(): Set<Int> = trackedIdsCache
+
+    private fun buildTrackedIds(): Set<Int> {
+        val ids = HashSet<Int>(1400)
         ids.add(OsrsMath.BOND_ITEM_ID)
-        val allRoutines = BondCatalog.HERB_RUNS + BondCatalog.BIRDHOUSE_RUNS + BondCatalog.STANDALONE_ROUTINES
+        val allRoutines = BondCatalog.HERB_RUNS + BondCatalog.BIRDHOUSE_RUNS + BondCatalog.STANDALONE_ROUTINES + hourlyMethods
         for (r in allRoutines) {
             r.inputs.forEach { if (it.itemId > 0) ids.add(it.itemId) }
             r.outputs.forEach { if (it.itemId > 0) ids.add(it.itemId) }
@@ -105,7 +111,7 @@ class BonderController(private val appContext: Context) {
     }
 
     fun evaluatedRoutines(nowMs: Long = System.currentTimeMillis()): List<RoutineEval> {
-        return BondPlanner.evaluateAllRoutines(quotes, profile, nowMs)
+        return BondPlanner.evaluateAllRoutines(quotes, profile, nowMs, extraHourlyMethods = hourlyMethods)
     }
 
     fun herbRankings(nowMs: Long = System.currentTimeMillis()): List<HerbRankEntry> {
@@ -217,8 +223,32 @@ class BonderController(private val appContext: Context) {
         updateProfile { it.copy(favoriteRoutineIds = updated) }
     }
 
+    fun setMethodOverrides(routineId: String, rateMultiplier: Double?, durationMinutes: Double?) {
+        val rates = profile.methodRateMultipliers.toMutableMap()
+        if (rateMultiplier == null || kotlin.math.abs(rateMultiplier - 1.0) < 0.005) {
+            rates.remove(routineId)
+        } else {
+            rates[routineId] = rateMultiplier.coerceIn(0.1, 5.0)
+        }
+        val durs = profile.methodDurationOverrides.toMutableMap()
+        if (durationMinutes == null || durationMinutes <= 0.0) {
+            durs.remove(routineId)
+        } else {
+            durs[routineId] = durationMinutes.coerceIn(0.25, 120.0)
+        }
+        statusMessage = "Updated custom rate & session length"
+        updateProfile { it.copy(methodRateMultipliers = rates, methodDurationOverrides = durs) }
+    }
+
+    fun resetMethodOverrides(routineId: String) {
+        val rates = profile.methodRateMultipliers - routineId
+        val durs = profile.methodDurationOverrides - routineId
+        statusMessage = "Reset method back to Wiki baseline rate"
+        updateProfile { it.copy(methodRateMultipliers = rates, methodDurationOverrides = durs) }
+    }
+
     fun startRoutineTimer(ev: RoutineEval) {
-        val durationMs = (ev.def.activeMinutes * 60_000.0).toLong().coerceAtLeast(30_000L)
+        val durationMs = (ev.effectiveActiveMinutes * 60_000.0).toLong().coerceAtLeast(30_000L)
         activeSession = ActiveTimerSession(
             routineId = ev.def.id,
             title = ev.def.shortTitle,
@@ -255,7 +285,7 @@ class BonderController(private val appContext: Context) {
             routineId = ev.def.id,
             label = ev.def.shortTitle,
             gp = gp,
-            minutes = ev.def.activeMinutes,
+            minutes = ev.effectiveActiveMinutes,
             cooldownHours = ev.def.cooldownHours,
             isPassive = false
         )

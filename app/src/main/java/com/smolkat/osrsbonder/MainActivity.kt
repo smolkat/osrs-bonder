@@ -2,12 +2,14 @@ package com.smolkat.osrsbonder
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.TimePickerDialog
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -20,6 +22,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.smolkat.osrsbonder.core.OsrsMath
+import com.smolkat.osrsbonder.core.RoutineEval
 import com.smolkat.osrsbonder.data.BonderController
 import com.smolkat.osrsbonder.ui.LifeScreen
 import com.smolkat.osrsbonder.ui.MarketScreen
@@ -27,6 +30,7 @@ import com.smolkat.osrsbonder.ui.Palette
 import com.smolkat.osrsbonder.ui.RoutinesScreen
 import com.smolkat.osrsbonder.ui.TodayScreen
 import com.smolkat.osrsbonder.ui.UiTheme
+import java.util.Locale
 
 class MainActivity : Activity() {
     private lateinit var controller: BonderController
@@ -62,13 +66,13 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         controller = BonderController(applicationContext)
 
-        todayScreen = TodayScreen(this, controller, ::showGpInputDialog) { tab ->
+        todayScreen = TodayScreen(this, controller, ::showGpInputDialog, ::showRateEditorDialog) { tab ->
             currentTab = tab
             render()
         }
-        routinesScreen = RoutinesScreen(this, controller) { render() }
+        routinesScreen = RoutinesScreen(this, controller, ::showRateEditorDialog) { render() }
         marketScreen = MarketScreen(this, controller, ::showGpInputDialog) { render() }
-        lifeScreen = LifeScreen(this, controller, ::showGpInputDialog)
+        lifeScreen = LifeScreen(this, controller, ::showGpInputDialog, ::showTimePickerDialog)
 
         buildShell()
         setContentView(rootFrame)
@@ -303,6 +307,115 @@ class MainActivity : Activity() {
                 } else {
                     onSave(parsed)
                 }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showTimePickerDialog(title: String, initialMinuteOfDay: Int, onSave: (Int) -> Unit) {
+        val h = ((initialMinuteOfDay / 60) % 24 + 24) % 24
+        val m = ((initialMinuteOfDay % 60) + 60) % 60
+        TimePickerDialog(this, { _, hourOfDay, minute ->
+            onSave(hourOfDay * 60 + minute)
+        }, h, m, true).apply {
+            setTitle(title)
+            show()
+        }
+    }
+
+    private fun showRateEditorDialog(ev: RoutineEval) {
+        val p = UiTheme.resolve(this, controller.profile.themeMode, controller.profile.accentPalette)
+        val hasRealRate = ev.def.baseRate > 1.0 && ev.def.rateUnit.isNotEmpty()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = UiTheme.dp(this@MainActivity, 18f)
+            setPadding(pad, UiTheme.dp(this@MainActivity, 10f), pad, UiTheme.dp(this@MainActivity, 6f))
+        }
+
+        val infoText = if (hasRealRate) {
+            String.format(Locale.US, "Wiki baseline: %.0f %s (1.00×)", ev.def.baseRate, ev.def.rateUnit)
+        } else {
+            "Wiki baseline: 1.00× yield / profit"
+        }
+        container.addView(UiTheme.label(this, infoText, 12.5f, p.textSecondary))
+        container.addView(UiTheme.vSpace(this, 8f))
+
+        val rateInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+            setText(
+                if (hasRealRate) String.format(Locale.US, "%.0f", ev.effectiveRate)
+                else String.format(Locale.US, "%.2f", ev.rateMultiplier)
+            )
+            hint = if (hasRealRate) "Your ${ev.def.rateUnit}" else "Multiplier (e.g. 0.85)"
+        }
+        val rateLabel = if (hasRealRate) "Your rate (${ev.def.rateUnit})" else "Your rate multiplier (×)"
+        container.addView(UiTheme.label(this, rateLabel, 12f, p.textPrimary, bold = true))
+        container.addView(rateInput)
+
+        // Quick adjustment chips (-20%, -10%, 1.0x, +10%, +20%)
+        val quickRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(-0.2 to "-20%", -0.1 to "-10%", 0.0 to "Reset", 0.1 to "+10%", 0.2 to "+20%").forEachIndexed { idx, (delta, lbl) ->
+            if (idx > 0) quickRow.addView(UiTheme.hSpace(this, 4f))
+            quickRow.addView(
+                UiTheme.chip(this, lbl, false, p, sizeSp = 11f) {
+                    val curMult = if (hasRealRate) {
+                        val v = rateInput.text.toString().toDoubleOrNull() ?: ev.effectiveRate
+                        (v / ev.def.baseRate).coerceIn(0.1, 5.0)
+                    } else {
+                        (rateInput.text.toString().toDoubleOrNull() ?: ev.rateMultiplier).coerceIn(0.1, 5.0)
+                    }
+                    val nextMult = if (delta == 0.0) 1.0 else (curMult + delta).coerceIn(0.1, 5.0)
+                    rateInput.setText(
+                        if (hasRealRate) String.format(Locale.US, "%.0f", ev.def.baseRate * nextMult)
+                        else String.format(Locale.US, "%.2f", nextMult)
+                    )
+                }.apply { layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
+            )
+        }
+        container.addView(UiTheme.vSpace(this, 6f))
+        container.addView(quickRow)
+        container.addView(UiTheme.vSpace(this, 10f))
+
+        val durInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+            setText(String.format(Locale.US, "%.1f", ev.effectiveActiveMinutes))
+            hint = "Minutes (e.g. 15 or 60)"
+        }
+        container.addView(UiTheme.label(this, "Session / Run duration (minutes)", 12f, p.textPrimary, bold = true))
+        container.addView(durInput)
+        container.addView(UiTheme.vSpace(this, 6f))
+        container.addView(
+            UiTheme.label(
+                this,
+                "Default: ${OsrsMath.formatMinutes(ev.def.activeMinutes)} · Changing duration scales hourly money makers proportionally.",
+                11f,
+                p.textMuted
+            )
+        )
+
+        val dlgTheme = if (p.isLight) android.R.style.Theme_Material_Light_Dialog_Alert else android.R.style.Theme_Material_Dialog_Alert
+        AlertDialog.Builder(this, dlgTheme)
+            .setTitle("Customize: ${ev.def.shortTitle}")
+            .setView(container)
+            .setPositiveButton("Save") { _, _ ->
+                val rawRate = rateInput.text.toString().toDoubleOrNull()
+                val rawDur = durInput.text.toString().toDoubleOrNull()
+                val mult = when {
+                    rawRate == null || rawRate <= 0.0 -> null
+                    hasRealRate -> (rawRate / ev.def.baseRate).coerceIn(0.1, 5.0)
+                    else -> rawRate.coerceIn(0.1, 5.0)
+                }
+                val dur = when {
+                    rawDur == null || rawDur <= 0.0 -> null
+                    kotlin.math.abs(rawDur - ev.def.activeMinutes) < 0.05 -> null
+                    else -> rawDur.coerceIn(0.25, 120.0)
+                }
+                controller.setMethodOverrides(ev.def.id, mult, dur)
+            }
+            .setNeutralButton("Reset Wiki") { _, _ ->
+                controller.resetMethodOverrides(ev.def.id)
             }
             .setNegativeButton("Cancel", null)
             .show()

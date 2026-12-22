@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import com.smolkat.osrsbonder.core.AccentPalette
 import com.smolkat.osrsbonder.core.BondProfile
 import com.smolkat.osrsbonder.core.DiaryTier
+import com.smolkat.osrsbonder.core.EffortLevel
 import com.smolkat.osrsbonder.core.MembershipMode
 import com.smolkat.osrsbonder.core.OsrsMath
 import com.smolkat.osrsbonder.core.PriceMode
@@ -19,7 +20,8 @@ import com.smolkat.osrsbonder.data.BonderController
 class LifeScreen(
     private val context: Context,
     private val controller: BonderController,
-    private val onRequestGpDialog: (title: String, hint: String, initial: String, onSave: (Long) -> Unit) -> Unit
+    private val onRequestGpDialog: (title: String, hint: String, initial: String, onSave: (Long) -> Unit) -> Unit,
+    private val onRequestTimePicker: (title: String, initialMinuteOfDay: Int, onSave: (Int) -> Unit) -> Unit
 ) {
     fun build(p: Palette): View {
         val root = LinearLayout(context).apply {
@@ -30,7 +32,7 @@ class LifeScreen(
         val profile = controller.profile
         val w = profile.wellness
 
-        // 1. Healthy Play Guardrails
+        // 1. Healthy Play Guardrails & Settable Quiet Hours
         val hCard = UiTheme.card(context, p, radiusDp = 16f, padDp = 14f)
         hCard.addView(UiTheme.label(context, "HEALTHY PLAY GUARDRAILS", 11f, p.accent, bold = true))
         hCard.addView(UiTheme.vSpace(context, 8f))
@@ -38,10 +40,10 @@ class LifeScreen(
         hCard.addView(UiTheme.label(context, "Daily Active Play Cap", 13f, p.textPrimary, bold = true))
         hCard.addView(UiTheme.vSpace(context, 6f))
         val capRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf(10, 15, 20, 30, 45).forEachIndexed { idx, mins ->
-            if (idx > 0) capRow.addView(UiTheme.hSpace(context, 5f))
+        listOf(10, 15, 20, 30, 45, 60).forEachIndexed { idx, mins ->
+            if (idx > 0) capRow.addView(UiTheme.hSpace(context, 4f))
             capRow.addView(
-                UiTheme.chip(context, "${mins}m", w.dailyCapMinutes == mins, p, sizeSp = 12f) {
+                UiTheme.chip(context, "${mins}m", w.dailyCapMinutes == mins, p, sizeSp = 11.5f) {
                     controller.updateProfile { it.copy(wellness = it.wellness.copy(dailyCapMinutes = mins)) }
                 }.apply { layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
             )
@@ -63,10 +65,11 @@ class LifeScreen(
         hCard.addView(restRow)
         hCard.addView(UiTheme.divider(context, p, 10f))
 
+        // Settable Quiet Hours (Sleep / Wake Window)
         hCard.addView(
             toggleRow(
-                "Quiet Hours (${OsrsMath.formatMinuteOfDay(w.wakeEndMinutes)}–${OsrsMath.formatMinuteOfDay(w.wakeStartMinutes)})",
-                "Delays alerts until morning so OSRS never interrupts sleep.",
+                "Quiet Hours (Sleep Protection)",
+                "Delays reminders until wake time so OSRS never wakes you.",
                 w.quietNotifications,
                 p
             ) {
@@ -74,16 +77,82 @@ class LifeScreen(
             }
         )
         hCard.addView(UiTheme.vSpace(context, 8f))
+        val wakeSleepRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        wakeSleepRow.addView(
+            timeBtn("Wake Up", OsrsMath.formatMinuteOfDay(w.wakeStartMinutes), p) {
+                onRequestTimePicker("Wake Time (alerts start)", w.wakeStartMinutes) { mins ->
+                    controller.updateProfile { it.copy(wellness = it.wellness.copy(wakeStartMinutes = mins)) }
+                }
+            }
+        )
+        wakeSleepRow.addView(UiTheme.hSpace(context, 8f))
+        wakeSleepRow.addView(
+            timeBtn("Sleep Time", OsrsMath.formatMinuteOfDay(w.wakeEndMinutes), p) {
+                onRequestTimePicker("Sleep Time (alerts pause)", w.wakeEndMinutes) { mins ->
+                    controller.updateProfile { it.copy(wellness = it.wellness.copy(wakeEndMinutes = mins)) }
+                }
+            }
+        )
+        hCard.addView(wakeSleepRow)
+        hCard.addView(UiTheme.vSpace(context, 10f))
+
+        // Settable Work/Study Focus Block
         hCard.addView(
             toggleRow(
-                "Work/Study Focus Block (09:00–17:00)",
-                "Holds routine pings until after your focus window.",
+                "Work / Study Focus Block",
+                "Silences routine pings during your set daytime focus window.",
                 w.focusBlockEnabled,
                 p
             ) {
                 controller.updateProfile { it.copy(wellness = it.wellness.copy(focusBlockEnabled = !it.wellness.focusBlockEnabled)) }
             }
         )
+        if (w.focusBlockEnabled) {
+            hCard.addView(UiTheme.vSpace(context, 8f))
+            val focusRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            focusRow.addView(
+                timeBtn("Focus Start", OsrsMath.formatMinuteOfDay(w.focusStartMinutes), p) {
+                    onRequestTimePicker("Focus Block Start", w.focusStartMinutes) { mins ->
+                        controller.updateProfile { it.copy(wellness = it.wellness.copy(focusStartMinutes = mins)) }
+                    }
+                }
+            )
+            focusRow.addView(UiTheme.hSpace(context, 8f))
+            focusRow.addView(
+                timeBtn("Focus End", OsrsMath.formatMinuteOfDay(w.focusEndMinutes), p) {
+                    onRequestTimePicker("Focus Block End", w.focusEndMinutes) { mins ->
+                        controller.updateProfile { it.copy(wellness = it.wellness.copy(focusEndMinutes = mins)) }
+                    }
+                }
+            )
+            hCard.addView(focusRow)
+        }
+
+        hCard.addView(UiTheme.divider(context, p, 10f))
+        hCard.addView(
+            toggleRow(
+                "Include Hourly Money Makers in Plan",
+                "Lets Today top up with 15m Blast Furnace / skilling sessions.",
+                profile.includeHourlyInPlan,
+                p
+            ) {
+                controller.updateProfile { it.copy(includeHourlyInPlan = !it.includeHourlyInPlan) }
+            }
+        )
+        hCard.addView(UiTheme.vSpace(context, 8f))
+        hCard.addView(UiTheme.label(context, "Max Effort for Auto-Plan", 12.5f, p.textPrimary, bold = true))
+        hCard.addView(UiTheme.vSpace(context, 6f))
+        val effRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        EffortLevel.entries.forEachIndexed { idx, ef ->
+            if (idx > 0) effRow.addView(UiTheme.hSpace(context, 6f))
+            effRow.addView(
+                UiTheme.chip(context, ef.label, profile.maxAutoPlanEffort == ef, p, sizeSp = 11.5f) {
+                    controller.updateProfile { it.copy(maxAutoPlanEffort = ef) }
+                }.apply { layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
+            )
+        }
+        hCard.addView(effRow)
+
         hCard.addView(UiTheme.vSpace(context, 8f))
         hCard.addView(
             toggleRow(
@@ -193,7 +262,7 @@ class LifeScreen(
         cCard.addView(
             UiTheme.label(
                 context,
-                "FRM ${profile.levelOf(Skill.FARMING)} · HNT ${profile.levelOf(Skill.HUNTER)} · CKG ${profile.levelOf(Skill.COOKING)} · MAG ${profile.levelOf(Skill.MAGIC)} · SAI ${profile.levelOf(Skill.SAILING)}",
+                "FRM ${profile.levelOf(Skill.FARMING)} · HNT ${profile.levelOf(Skill.HUNTER)} · SMT ${profile.levelOf(Skill.SMITHING)} · MAG ${profile.levelOf(Skill.MAGIC)} · SAI ${profile.levelOf(Skill.SAILING)}",
                 11.5f,
                 p.textMuted,
                 tabular = true
@@ -317,6 +386,26 @@ class LifeScreen(
         root.addView(aCard)
 
         return root
+    }
+
+    private fun timeBtn(caption: String, timeStr: String, p: Palette, onClick: () -> Unit): LinearLayout {
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            background = UiTheme.rippleBg(
+                p.surfaceAlt,
+                p.ripple,
+                UiTheme.dp(context, 11f).toFloat(),
+                p.border,
+                UiTheme.dp(context, 1f).coerceAtLeast(1)
+            )
+            setPadding(UiTheme.dp(context, 12f), UiTheme.dp(context, 8f), UiTheme.dp(context, 12f), UiTheme.dp(context, 8f))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+            addView(UiTheme.label(context, caption, 10.5f, p.textMuted))
+            addView(UiTheme.label(context, timeStr, 16f, p.accent, bold = true, tabular = true))
+        }
     }
 
     private fun toggleRow(title: String, subtitle: String, checked: Boolean, p: Palette, onToggle: () -> Unit): View {
