@@ -1,4 +1,13 @@
-# OSRS Bonder (Android)
+# OSRS Bonder (Android) — ⚠️ Deprecated & Moved
+
+> [!WARNING]
+> **This repository is deprecated and has been archived.**
+>
+> All features of **OSRS Bonder** (Bond Runway ring, daily sustainable bond planner, active session timer, quiet-hours-safe reminders, live Bond 6h timing chart, passive GE flips scanner, and smart recurring tiers) have been **merged into [OSRS MoneyMaker (Android)](https://github.com/smolkat/osrs-moneymaker-android)** starting in **v2.0.0**.
+>
+> Please use and follow **https://github.com/smolkat/osrs-moneymaker-android** for all future updates, builds, and APKs.
+
+---
 
 An ultra-lightweight, zero-runtime-dependency native Kotlin Android app (`com.smolkat.osrsbonder`) built to sustain an Old School RuneScape **Bond** in the **most efficient, non-grindy way possible while protecting your real life**.
 
